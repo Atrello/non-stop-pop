@@ -1,0 +1,34 @@
+[package]
+name = "non-stop-pop"
+version = "0.1.0"
+authors = ["Atrello"]
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "non_stop_pop"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The ABI 2.5 adapter uses the host's compatibility layer, not the current SDK.
+pengvin-mod = { package = "spotify-radio-legacy-sdk", path = "vendor/pengvin-mod" }
+
+[build-dependencies]
+cc = { version = "1.11.3", features = ["parallel"] }
+pkg-config = "0.3.34"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "allow"
+
+[profile.release]
+debug = "line-tables-only"
+lto = "thin"
+
+[workspace]

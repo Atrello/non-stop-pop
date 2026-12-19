@@ -1,0 +1,6 @@
+name = "Non-Stop-Pop FM"
+version = "0.1.0"
+author = "Atrello"
+description = "GTA V's Non-Stop-Pop FM as a radio station, from your own copy of GTA V."
+library = "libnon_stop_pop.so"
+enabled = false

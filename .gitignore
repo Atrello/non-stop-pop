@@ -1,2 +1,4 @@
 target/
 build/
+tools/extract/bin/
+tools/extract/obj/

@@ -2,13 +2,14 @@
 // The title owns layout and text. The host paints the station logo into the empty radio
 // sprite's measured rectangle, clipped to the title's scrolling viewport.
 use crate::{
-    LIFETIME, Services,
+    LIFETIME, SERVICES, Services,
     backend::{PAUSED, WHEEL, now},
     title::HOOK_GATE,
 };
 use pengvin_mod::hud::Overlay;
 use std::{
     cell::RefCell,
+    path::Path,
     sync::{Mutex, atomic::Ordering},
 };
 const SCREEN: u32 = 0x2c790e9c;
@@ -16,8 +17,12 @@ const TEXT: usize = 0x61a2c90;
 const IMAGE: usize = 0x619dba0;
 const LIST: usize = 0x631b060;
 const NAMES: [u32; 3] = [0xf73ec61a, 0x9809dd82, 0x9cd9cb41];
+// Drawn stand-in for when the library has no logo.png extracted from the game.
 const LOGO: &[u8] = include_bytes!("../logo.png");
 const LOGO_KEY: u64 = 0x4e53504c4f474f00;
+pub fn station_logo(library: &Path) -> Vec<u8> {
+    std::fs::read(library.join("logo.png")).unwrap_or_else(|_| LOGO.to_vec())
+}
 #[derive(Clone, Copy, Default)]
 struct Rect {
     x: f32,
@@ -256,6 +261,7 @@ pub extern "C" fn draw(o: &Overlay) {
         if HOOK_GATE.load(Ordering::Acquire) == 0 {
             return;
         }
+        let Some(s) = SERVICES.get() else { return };
         let Ok(mut art) = ART.try_lock() else { return };
         if art.flags & (WHEEL | PAUSED) != WHEEL
             || !art.tile.visible
@@ -271,8 +277,8 @@ pub extern "C" fn draw(o: &Overlay) {
                 art.logo = (o.image_load_memory)(
                     o.ctx,
                     LOGO_KEY,
-                    LOGO.as_ptr(),
-                    LOGO.len(),
+                    s.logo.as_ptr(),
+                    s.logo.len(),
                     &mut w,
                     &mut h,
                 ) != 0;
@@ -310,6 +316,17 @@ mod tests {
     use crate::tests::{put, registry_services};
     fn word(at: usize, v: usize) {
         put(at, &(v as u64).to_le_bytes());
+    }
+    #[test]
+    fn station_logo_prefers_the_extracted_icon_and_falls_back_to_the_drawn_one() {
+        let library =
+            std::env::temp_dir().join(format!("non-stop-pop-logo-{}", std::process::id()));
+        std::fs::create_dir_all(&library).unwrap();
+        assert_eq!(station_logo(&library), LOGO);
+        std::fs::write(library.join("logo.png"), b"extracted").unwrap();
+        let chosen = station_logo(&library);
+        std::fs::remove_dir_all(&library).unwrap();
+        assert_eq!(chosen, b"extracted");
     }
     fn number(at: usize, v: u32) {
         put(at, &v.to_le_bytes());

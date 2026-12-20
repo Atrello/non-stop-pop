@@ -445,6 +445,7 @@ pub(super) fn registry_services() -> Services {
         resolve: registry_resolve,
         invoke: registry_invoke,
         library: CString::new("unused").unwrap(),
+        logo: Vec::new(),
     }
 }
 fn registry_fixture() -> Vec<u8> {

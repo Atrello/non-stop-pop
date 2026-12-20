@@ -12,7 +12,7 @@ None yet: they will be added once the station has been run in game with real aud
 ## Quick start
 
 1. Build the mod (see [Building](#building)).
-2. Fill the station library (see [Station library](#station-library)).
+2. Extract the station from your GTA V Enhanced install (see [Station library](#station-library)).
 3. Copy the package into your PengVIn mods folder and switch it on in **PengVIn Launcher → Mods**.
 4. Get in a car and scroll the radio wheel to **Non-Stop-Pop FM**.
 
@@ -32,13 +32,21 @@ Point PengVIn at that folder in **PengVIn Launcher → Mods** if it is not alrea
 
 ## Station library
 
-No audio ships with this mod. The station plays whatever is listed in
+No audio ships with this mod. Build the station library from your own GTA V Enhanced install with:
+
+```bash
+python3 tools/extract_station.py "/path/to/steamapps/common/Grand Theft Auto V Enhanced"
+```
+
+It needs git, the .NET 8 SDK and ffmpeg. The first run clones [CodeWalker](https://github.com/dexyfex/CodeWalker) at a pinned commit into `build/CodeWalker` to read the game's archives (pass `--codewalker` to use a checkout you already have). It reads the game files without changing them and writes 41 songs with their titles and artists from the game's own text, Cara Delevingne's song intros, chatter and monologues, the 17 station idents and the station's radio wheel icon, about 210 MB in all. `--library` picks another folder; an existing library there is replaced. Time-of-day lines and links into adverts or news are left out, because the station has no clock and the library has no adverts or news.
+
+The station plays whatever is listed in
 
 ```text
 <mods folder>/.pengvin/data/non-stop-pop/library/station.tsv
 ```
 
-with the audio files beside it. If `station.tsv` is missing the mod stays out of the game and logs where it looked.
+with the audio files beside it. If `station.tsv` is missing the mod stays out of the game and logs where it looked. A `logo.png` in the same folder is painted on the radio wheel tile; without one the mod draws its own.
 
 Each line of `station.tsv` is one clip, with tab-separated fields:
 
@@ -53,9 +61,9 @@ Each line of `station.tsv` is one clip, with tab-separated fields:
 Lines starting with `#` are comments. Intros must come after their song. Audio must be 48 kHz, mono or stereo, in any format libsndfile reads (WAV, FLAC, Ogg Vorbis).
 
 ```text
-song	songs/kids.ogg	Kids	MGMT	kids
-intro	dj/kids_intro_01.ogg		Cara Delevingne	kids
-chatter	dj/general_01.ogg		Cara Delevingne
+song	songs/kids.ogg	Kids	ROBBIE WILLIAMS & KYLIE MINOGUE	kids
+intro	dj/intro/kids_01.ogg		Cara Delevingne	kids
+chatter	dj/general/general_01.ogg		Cara Delevingne
 ident	ids/id_01.ogg
 ```
 
@@ -69,7 +77,15 @@ Spotify Radio and this mod both claim the first free slot on the wheel, so only 
 
 ## Command-line reference
 
-The mod has no command line of its own. Its backend tests run with:
+The mod has no command line of its own. The extractor takes:
+
+| Option | Meaning |
+|---|---|
+| `GAME` | GTA V Enhanced install folder (the one holding `GTA5_Enhanced.exe`) |
+| `--library DIR` | station library to write (default `~/.local/share/PengVIn/mods/.pengvin/data/non-stop-pop/library`) |
+| `--codewalker DIR` | CodeWalker checkout to build against (default `build/CodeWalker`, cloned if missing) |
+
+The backend tests run with:
 
 ```bash
 cmake -S tests/backend -B build/tests && cmake --build build/tests && ctest --test-dir build/tests
@@ -87,6 +103,10 @@ cargo build --release
 cargo test --release
 ```
 
+```bash
+python3 -m unittest discover -s tests/tools
+```
+
 To redraw the wheel logo and the README banner:
 
 ```bash
@@ -99,4 +119,5 @@ GPL-3.0-or-later, see [LICENSE](LICENSE). Copyright Atrello.
 
 - The game adapter, radio wheel, label and portable radio code come from PengVIn's Spotify Radio mod (author Dot), which ports Alex Guale Muñoz's [LARP-SpotifyRadio](https://github.com/alexguale0508/LARP-SpotifyRadio). Portable radio handling is adapted from SardineCat's LARP-SpotifyRadio v1.2.0-alpha.18. All GPL-3.0-or-later.
 - `vendor/pengvin-mod/` is PengVIn's legacy mod SDK, GPL-3.0-or-later, kept with its own licence and checksums.
-- Non-Stop-Pop FM, its music and DJ recordings belong to Rockstar Games and the respective rights holders. None of it is included; the station plays audio from your own copy of GTA V.
+- The extractor builds on [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex and Neodymium (MIT licence) to unlock and read GTA V archives. Its reading of the station's multichannel MP3 blocks follows the layout documented in [vgmstream](https://github.com/vgmstream/vgmstream)'s `awc_streamfile.h` (ISC licence). Neither is included in this repository.
+- Non-Stop-Pop FM, its music and DJ recordings belong to Rockstar Games and the respective rights holders. None of it is included; the station plays audio and shows the icon extracted from your own copy of GTA V.

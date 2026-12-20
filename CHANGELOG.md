@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- `tools/extract_station.py` builds the whole station library from a GTA V Enhanced install: all 41 songs with their in-game titles and artists, Cara Delevingne's intros, chatter and monologues, and the idents.
+- The radio wheel shows the station's real icon when the library has a `logo.png`, which the extractor copies from the game.
+
 ## 0.1.0
 
 - Non-Stop-Pop FM as a new station on the radio wheel, after the 22 stock stations.

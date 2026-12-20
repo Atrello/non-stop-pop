@@ -46,6 +46,8 @@ pub struct Services {
     streams: Streams,
     audio: AudioV25,
     library: CString,
+    // PNG painted on the radio wheel tile, read once at load.
+    logo: Vec<u8>,
 }
 // Inside the mod's data folder, where the extractor writes station.tsv and the audio.
 const LIBRARY_FOLDER: &str = "library";
@@ -154,7 +156,7 @@ unsafe fn initialize(
         return false;
     }
     // Each copied field ends before SESSION_NEEDED. Do not read the entire Session.
-    let s = unsafe {
+    let mut s = unsafe {
         Services {
             host: ptr::addr_of!((*session).host).read(),
             memory: ptr::addr_of!((*session).host_ext).read(),
@@ -176,10 +178,12 @@ unsafe fn initialize(
             },
             streams: ptr::addr_of!((*session).streams).read(),
             audio: ptr::addr_of!((*session).audio_v25).read(),
+            logo: Vec::new(),
         }
     };
+    let library = Path::new(OsStr::from_bytes(s.library.to_bytes()));
     // Without audio the station would sit silent on the wheel, so stay out.
-    let manifest = Path::new(OsStr::from_bytes(s.library.to_bytes())).join("station.tsv");
+    let manifest = library.join("station.tsv");
     if !manifest.is_file() {
         s.host.log(&format!(
             "Non-Stop-Pop: no station library at {}; extract it from GTA V first",
@@ -187,6 +191,7 @@ unsafe fn initialize(
         ));
         return false;
     }
+    s.logo = wheel::station_logo(library);
     let Some(title) = title::Title::validate(&s) else {
         s.host.log(
             "Non-Stop-Pop: unsupported title layout or missing native; initialization refused",

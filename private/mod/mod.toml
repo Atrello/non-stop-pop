@@ -1,0 +1,6 @@
+name = "Non-Stop-Pop"
+version = "0.2.1"
+author = "Atrello"
+description = "Non-Stop-Pop FM on the radio wheel. Once installed and switched on, it just appears with the other radio stations in game."
+library = "libnon_stop_pop.so"
+enabled = true

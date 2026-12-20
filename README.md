@@ -107,6 +107,12 @@ cargo test --release
 python3 -m unittest discover -s tests/tools
 ```
 
+To build the release zip in `build/` (the mod package and the extractor, with no game content):
+
+```bash
+python3 tools/package.py
+```
+
 To redraw the wheel logo and the README banner:
 
 ```bash

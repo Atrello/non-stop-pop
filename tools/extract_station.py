@@ -165,8 +165,11 @@ def build_library(work, library):
 
     x, y, size = ICON_CELL
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-i", str(work / "radio_icons.dds"),
-         "-vf", f"crop={size}:{size}:{x}:{y}", str(library / "logo.png")],
+        # The atlas is opaque white on black and the game uses brightness as coverage, so turn
+        # brightness into alpha over solid white to get a transparent icon.
+        ["ffmpeg", "-v", "error", "-y", "-i", str(work / "radio_icons.dds"), "-filter_complex",
+         f"[0:v]crop={size}:{size}:{x}:{y},format=gray[mask];color=c=white:s={size}x{size}[base];"
+         "[base][mask]alphamerge,format=rgba", "-frames:v", "1", str(library / "logo.png")],
         check=True,
     )
     header = "# Extracted from GTA V Enhanced by tools/extract_station.py\n"

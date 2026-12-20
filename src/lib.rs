@@ -16,13 +16,18 @@ use std::{
     ffi::{CStr, CString, OsStr, c_char},
     mem::{offset_of, size_of},
     os::unix::ffi::{OsStrExt, OsStringExt},
-    path::Path,
+    path::{Path, PathBuf},
     ptr,
     sync::{Arc, Condvar, Mutex, OnceLock, RwLock, atomic::Ordering},
     thread::JoinHandle,
 };
 // The launcher reads this ELF section without loading the mod.
-const MOD_INFO: &[u8] = br#"{"name":"Non-Stop-Pop FM","author":"Atrello","version":"0.1.0","description":"Adds Non-Stop-Pop FM from GTA V as a radio station, played from audio taken from your own copy of GTA V. With the station selected and the radio wheel open: L or B (Circle) skips to the next clip."}"#;
+const MOD_INFO: &[u8] = concat!(
+    r#"{"name":"Non-Stop-Pop","author":"Atrello","version":""#,
+    env!("CARGO_PKG_VERSION"),
+    r#"","description":"Non-Stop-Pop FM on the radio wheel. Once installed and switched on, it just appears with the other radio stations in game. With the station selected and the radio wheel open: L or B (Circle) skips to the next clip."}"#
+)
+.as_bytes();
 #[used]
 #[unsafe(link_section = ".pengvin.mod")]
 static MOD_METADATA: [u8; MOD_INFO.len()] = {
@@ -49,8 +54,22 @@ pub struct Services {
     // PNG painted on the radio wheel tile, read once at load.
     logo: Vec<u8>,
 }
-// Inside the mod's data folder, where the extractor writes station.tsv and the audio.
+// Holds station.tsv and the audio, in the mod's data folder (where the extractor writes it)
+// or in the package folder (where a PengVIn source build copies a library kept in the repo).
 const LIBRARY_FOLDER: &str = "library";
+fn station_library(data: &Path, package: Option<&Path>) -> PathBuf {
+    let extracted = data.join(LIBRARY_FOLDER);
+    let bundled = package.map(|package| package.join(LIBRARY_FOLDER));
+    match bundled {
+        Some(bundled)
+            if !extracted.join("station.tsv").is_file()
+                && bundled.join("station.tsv").is_file() =>
+        {
+            bundled
+        }
+        _ => extracted,
+    }
+}
 static SERVICES: OnceLock<Services> = OnceLock::new();
 static CONTROLLER: Mutex<Option<Controller>> = Mutex::new(None);
 static INPUT: Mutex<Option<input::Input>> = Mutex::new(None);
@@ -142,7 +161,7 @@ unsafe fn tables(session: *const Session, listeners: *mut Listeners) -> bool {
 }
 unsafe fn initialize(
     session: *const Session,
-    _ini: *const c_char,
+    ini: *const c_char,
     install: *mut Install,
     listeners: *mut Listeners,
 ) -> bool {
@@ -169,8 +188,12 @@ unsafe fn initialize(
                 if data.is_null() {
                     return false;
                 }
-                let library = Path::new(OsStr::from_bytes(CStr::from_ptr(data).to_bytes()))
-                    .join(LIBRARY_FOLDER);
+                let data = Path::new(OsStr::from_bytes(CStr::from_ptr(data).to_bytes()));
+                // The loader names the ini after the library, inside the package folder.
+                let package = (!ini.is_null())
+                    .then(|| Path::new(OsStr::from_bytes(CStr::from_ptr(ini).to_bytes())))
+                    .and_then(Path::parent);
+                let library = station_library(data, package);
                 let Ok(library) = CString::new(library.into_os_string().into_vec()) else {
                     return false;
                 };

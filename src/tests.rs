@@ -548,3 +548,24 @@ fn native_radio_volume_tracks_radio_and_master_sliders_and_rejects_invalid_reads
     });
     assert_eq!(s.radio_volume(), None);
 }
+#[test]
+fn station_library_prefers_the_extracted_one_and_falls_back_to_the_package() {
+    let root = std::env::temp_dir().join(format!("non-stop-pop-library-{}", std::process::id()));
+    let data = root.join("data");
+    let package = root.join("package");
+    let manifest = |folder: &std::path::Path| {
+        std::fs::create_dir_all(folder.join(LIBRARY_FOLDER)).unwrap();
+        std::fs::write(folder.join(LIBRARY_FOLDER).join("station.tsv"), "").unwrap();
+    };
+    let none = station_library(&data, Some(&package));
+    manifest(&package);
+    let bundled = station_library(&data, Some(&package));
+    let no_package = station_library(&data, None);
+    manifest(&data);
+    let both = station_library(&data, Some(&package));
+    std::fs::remove_dir_all(&root).unwrap();
+    assert_eq!(none, data.join(LIBRARY_FOLDER));
+    assert_eq!(bundled, package.join(LIBRARY_FOLDER));
+    assert_eq!(no_package, data.join(LIBRARY_FOLDER));
+    assert_eq!(both, data.join(LIBRARY_FOLDER));
+}

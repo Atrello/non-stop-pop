@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- PengVIn can add the mod by its repository link and build it: the station library and logo icon live in the repository and install with the package, and the mod plays a library from its package folder when none has been extracted.
+- The launcher shows the right name, version and description before the mod loads.
+
 ## 0.2.1
 
 - New mod icon.

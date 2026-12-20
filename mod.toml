@@ -1,6 +1,6 @@
-name = "Non-Stop-Pop FM"
-version = "0.2.1"
+name = "Non-Stop-Pop"
+version = "0.2.2"
 author = "Atrello"
-description = "GTA V's Non-Stop-Pop FM as a radio station, from your own copy of GTA V."
+description = "Non-Stop-Pop FM on the radio wheel. Once installed and switched on, it just appears with the other radio stations in game."
 library = "libnon_stop_pop.so"
-enabled = false
+enabled = true

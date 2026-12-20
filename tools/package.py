@@ -14,7 +14,7 @@ LIBRARY = "build/package/libnon_stop_pop.so"
 TARGET = ROOT / "build/package-target"
 FILES = [
     "mod.toml",
-    "icon.svg",
+    "docs/release-icon.svg",
     "CHANGELOG.md",
     "LICENSE",
     LIBRARY,
@@ -24,9 +24,13 @@ FILES = [
 ]
 
 
+# Files that sit at the package root under another name than in the repository.
+RENAMED = {LIBRARY: "libnon_stop_pop.so", "docs/release-icon.svg": "icon.svg"}
+
+
 def archive_name(path):
-    """Where a repository file sits in the zip: the library at the package root, the rest as is."""
-    return f"{FOLDER}/{Path(path).name if path == LIBRARY else path}"
+    """Where a repository file sits in the zip."""
+    return f"{FOLDER}/{RENAMED.get(path, path)}"
 
 
 def build_library():

@@ -7,26 +7,16 @@ GTA V's Non-Stop-Pop FM on the GTA VI radio wheel, as a PengVIn mod. Private cop
 
 ## Install
 
-Build the mod:
+In **PengVIn Launcher → Mods → Mod Browser**, add this repository by its link (`https://github.com/Atrello/non-stop-pop`) and install **Non-Stop-Pop**. PengVIn builds it and installs it with the station's audio and logo from `library/`.
+
+To install by hand instead:
 
 ```bash
 cargo build --release
 ```
 
-Copy it and the private mod files into PengVIn's mods folder:
-
 ```bash
-mkdir -p ~/.local/share/PengVIn/mods/non-stop-pop
-```
-
-```bash
-cp private/mod/mod.toml private/mod/icon.png target/release/libnon_stop_pop.so ~/.local/share/PengVIn/mods/non-stop-pop/
-```
-
-Copy the station (songs, DJ, idents and wheel logo):
-
-```bash
-mkdir -p ~/.local/share/PengVIn/mods/.pengvin/data/non-stop-pop && cp -r private/library ~/.local/share/PengVIn/mods/.pengvin/data/non-stop-pop/
+mkdir -p ~/.local/share/PengVIn/mods/non-stop-pop && cp -r mod.toml icon.png library target/release/libnon_stop_pop.so ~/.local/share/PengVIn/mods/non-stop-pop/
 ```
 
 ## Usage

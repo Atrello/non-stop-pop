@@ -19,6 +19,7 @@ class PackageTest(unittest.TestCase):
         names = {package.archive_name(path) for path in package.FILES}
         self.assertIn("non-stop-pop/libnon_stop_pop.so", names)
         self.assertIn("non-stop-pop/mod.toml", names)
+        self.assertIn("non-stop-pop/icon.svg", names)
         self.assertIn("non-stop-pop/tools/extract_station.py", names)
 
 

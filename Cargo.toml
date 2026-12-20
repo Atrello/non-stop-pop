@@ -1,6 +1,6 @@
 [package]
 name = "non-stop-pop"
-version = "0.2.1"
+version = "0.2.2"
 authors = ["Atrello"]
 edition = "2024"
 rust-version = "1.100"
@@ -30,5 +30,9 @@ undocumented_unsafe_blocks = "allow"
 [profile.release]
 debug = "line-tables-only"
 lto = "thin"
+
+# PengVIn builds mods added by link with this profile.
+[profile.quick]
+inherits = "release"
 
 [workspace]

@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/logo.png" alt="Non-Stop-Pop FM" height="72"></p>
+<p align="center"><img src="icon.png" alt="Non-Stop-Pop" height="96"></p>
 
 GTA V's Non-Stop-Pop FM on the GTA VI radio wheel, as a PengVIn mod. Private copy.
 

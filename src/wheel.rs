@@ -159,9 +159,8 @@ fn visible(s: &Services, mut w: usize, root: usize) -> bool {
 }
 fn tile(s: &Services, r: &Registry) -> Option<Tile> {
     let list = widget(s, r, r.list, LIST, 0x01d5b133)?;
-    // 23 broadcast stations plus the two wraparound cells. A different list is
-    // not the new station's carousel and must not be painted or rebound.
-    if s.u32(list + 0x1c4)? != 25 {
+    // The live unlocked stations plus two wraparound cells.
+    if s.u32(list + 0x1c4)? != crate::title::unlocked_count(s)? + 2 {
         return None;
     }
     let viewport = s.ptr(list + 0x70)?;
@@ -171,11 +170,9 @@ fn tile(s: &Services, r: &Registry) -> Option<Tile> {
     let clip = Rect::read(s, viewport)?;
     let scroll = Rect::read(s, list)?;
     let root = Rect::read(s, r.context + 0x18)?;
-    let mut empty = None;
+    let mut empties: Vec<(usize, Rect)> = Vec::new();
     for index in &r.images {
         let w = widget(s, r, *index, IMAGE, 0xfdfa48e7)?;
-        // This private station is the only broadcast icon with no texture
-        // binding. An absent/ambiguous binding fails closed.
         if s.u64(w + 0x178)? != 0 {
             continue;
         }
@@ -184,16 +181,55 @@ fn tile(s: &Services, r: &Registry) -> Option<Tile> {
         if s.ptr(cell + 0x70) != Some(list) {
             continue;
         }
-        if empty.replace((w, content)).is_some() {
+        let rect = Rect::read(s, content)?;
+        empties.push((w, rect));
+    }
+    if empties.is_empty() {
+        return None;
+    }
+    empties.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
+    let (image, mut rect, forced_selected) = if let Some((ours, current, unlocked)) =
+        crate::title::slot_positions(s)
+    {
+        // Signed modular distance from the centered (current) station slot.
+        let half = (unlocked as isize) / 2;
+        let mut delta = ours as isize - current as isize;
+        while delta > half {
+            delta -= unlocked as isize;
+        }
+        while delta < -half {
+            delta += unlocked as isize;
+        }
+        let stride = 248.0 * (root.w / 3840.0);
+        let center_x = clip.x + clip.w * 0.5;
+        let expected_cx = center_x + delta as f32 * stride;
+        let best = empties
+            .iter()
+            .copied()
+            .map(|(w, r)| {
+                let cx = (r.x + scroll.x - clip.x) + r.w * 0.5;
+                ((cx - expected_cx).abs(), w, r)
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))?;
+        if best.0 > stride * 0.45 {
             return None;
         }
-    }
-    let (image, content) = empty?;
-    let mut rect = Rect::read(s, content)?;
+        (best.1, best.2, Some(delta == 0))
+    } else {
+        let rank = if empties.len() == 1 {
+            0
+        } else {
+            let after = crate::title::custom_after(s)?;
+            empties.len().checked_sub(1 + after)?
+        };
+        let &(w, r) = empties.get(rank)?;
+        (w, r, None)
+    };
     // Children retain their layout origin while the carousel scrolls its list.
     rect.x += scroll.x - clip.x;
     rect.y += scroll.y - clip.y;
-    let selected = (rect.x + rect.w * 0.5 - (clip.x + clip.w * 0.5)).abs() < 2.;
+    let selected =
+        forced_selected.unwrap_or_else(|| (rect.x + rect.w * 0.5 - (clip.x + clip.w * 0.5)).abs() < 2.);
     Some(Tile {
         rect: rect.normalized(root)?,
         clip: clip.normalized(root)?,
@@ -375,6 +411,10 @@ mod tests {
         for w in ancestors {
             put(w + 0x155, &[1]);
         }
+        let manager = context + 0x400000;
+        word(s.host.base + 0xab5cdf8, manager);
+        number(manager + 0x840, 142);
+        number(manager + 0x964, 23);
         number(list + 0x1c4, 25);
         rect(context + 0x18, 0., 0., 3840., 2160.);
         rect(viewport, 1308., 64., 1224., 232.);

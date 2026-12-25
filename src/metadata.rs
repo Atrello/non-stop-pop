@@ -188,11 +188,15 @@ fn bounded(value: &[u8]) -> Vec<u8> {
     v
 }
 fn owned(s: &Services, context: usize, label: usize) -> bool {
-    crate::wheel::selected(s, context).unwrap_or_else(|| {
-        live(s, context, label, MEDIA)
-            .and_then(|w| text(s, w))
-            .is_some_and(|v| ours(&v))
-    })
+    let text_val = live(s, context, label, MEDIA).and_then(|w| text(s, w));
+    if let Some(ref v) = text_val
+        && !ours(v)
+        && v.iter().any(|&b| b != 0)
+        && !v.eq_ignore_ascii_case(b"OFF\0")
+    {
+        return false;
+    }
+    crate::wheel::selected(s, context).unwrap_or_else(|| text_val.is_some_and(|v| ours(&v)))
 }
 fn bind(
     s: &Services,
@@ -506,6 +510,10 @@ mod tests {
         ] {
             put(child + 0x70, &(parent as u64).to_le_bytes());
         }
+        let manager = context + 0x400000;
+        put(s.host.base + 0xab5cdf8, &(manager as u64).to_le_bytes());
+        put(manager + 0x840, &142u32.to_le_bytes());
+        put(manager + 0x964, &23u32.to_le_bytes());
         put(list + 0x1c4, &25u32.to_le_bytes());
         for (widget, rect) in [
             (context + 0x18, [3840f32, 2160., 0., 0.]),

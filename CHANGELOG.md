@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+
+- Append dynamically to the live radio station table and remove only this station's slot on shutdown.
+- Track the station's carousel tile by relative order among untextured tiles so scrolling and neighboring custom stations do not hide the logo or draw it on another station's tile.
+- Reset `STATION_ORDER` on `restore()` so no stale state leaks across reloads or unit tests.
+- Restore `owned()` label handling so translated "OFF" labels continue to display the station name.
+
 ## 0.2.2
 
 - PengVIn can add the mod by its repository link and build it: the station library and logo icon live in the repository and install with the package, and the mod plays a library from its package folder when none has been extracted.

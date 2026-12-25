@@ -491,10 +491,48 @@ fn station_adds_broadcast_preserves_wktt_and_restores_registry() {
     assert_eq!(s.ptr(MANAGER + 0x40 + 22 * 8), Some(NEW_STATION));
     assert_eq!(title.register(&s), Ok(true)); // no duplicate station
     title.restore(&s);
+    assert_eq!(title::STATION_ORDER.load(std::sync::atomic::Ordering::Acquire), 0);
     s.bytes(MANAGER + 0x40, &mut actual).unwrap();
     assert_eq!(actual, original);
     assert_eq!(s.u32(MANAGER + 0x840), Some(141));
     assert_eq!(s.u32(MANAGER + 0x964), Some(22));
+}
+#[test]
+fn station_appends_after_existing_custom_station_and_restores_only_itself() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let original = registry_fixture();
+    let s = registry_services();
+    // Simulate another custom station already occupying slot 22 (order 2000).
+    let other_station = BASE + 0x350000;
+    let other_data = BASE + 0x351000;
+    put(other_station + 0x360, &other_data.to_le_bytes());
+    put(other_data, &[0x10u8]);
+    put(other_data + 1, &0u32.to_le_bytes());
+    put(other_data + 8, &0x11223344u32.to_le_bytes());
+    put(other_data + 12, &2000u32.to_le_bytes());
+    let mut with_other = vec![0u8; 142 * 8];
+    with_other[..22 * 8].copy_from_slice(&original[..22 * 8]);
+    with_other[22 * 8..23 * 8].copy_from_slice(&other_station.to_le_bytes());
+    with_other[23 * 8..].copy_from_slice(&original[22 * 8..141 * 8]);
+    put(MANAGER + 0x40, &with_other);
+    put(MANAGER + 0x840, &142u32.to_le_bytes());
+    put(MANAGER + 0x964, &23u32.to_le_bytes());
+
+    let mut title = title::Title::validate(&s).unwrap();
+    assert_eq!(title.register(&s), Ok(true));
+    assert_eq!(s.u32(MANAGER + 0x840), Some(143));
+    assert_eq!(s.u32(MANAGER + 0x964), Some(24));
+    assert_eq!(s.ptr(MANAGER + 0x40 + 22 * 8), Some(other_station));
+    assert_eq!(s.ptr(MANAGER + 0x40 + 23 * 8), Some(NEW_STATION));
+    assert_eq!(title::custom_after(&s), Some(0));
+
+    title.restore(&s);
+    assert_eq!(title::STATION_ORDER.load(std::sync::atomic::Ordering::Acquire), 0);
+    assert_eq!(s.u32(MANAGER + 0x840), Some(142));
+    assert_eq!(s.u32(MANAGER + 0x964), Some(23));
+    let mut after = vec![0u8; 142 * 8];
+    s.bytes(MANAGER + 0x40, &mut after).unwrap();
+    assert_eq!(after, with_other);
 }
 #[test]
 fn failed_station_publication_rolls_back_each_write() {

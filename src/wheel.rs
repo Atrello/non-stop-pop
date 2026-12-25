@@ -188,48 +188,17 @@ fn tile(s: &Services, r: &Registry) -> Option<Tile> {
         return None;
     }
     empties.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
-    let (image, mut rect, forced_selected) = if let Some((ours, current, unlocked)) =
-        crate::title::slot_positions(s)
-    {
-        // Signed modular distance from the centered (current) station slot.
-        let half = (unlocked as isize) / 2;
-        let mut delta = ours as isize - current as isize;
-        while delta > half {
-            delta -= unlocked as isize;
-        }
-        while delta < -half {
-            delta += unlocked as isize;
-        }
-        let stride = 248.0 * (root.w / 3840.0);
-        let center_x = clip.x + clip.w * 0.5;
-        let expected_cx = center_x + delta as f32 * stride;
-        let best = empties
-            .iter()
-            .copied()
-            .map(|(w, r)| {
-                let cx = (r.x + scroll.x - clip.x) + r.w * 0.5;
-                ((cx - expected_cx).abs(), w, r)
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))?;
-        if best.0 > stride * 0.45 {
-            return None;
-        }
-        (best.1, best.2, Some(delta == 0))
+    let rank = if empties.len() == 1 {
+        0
     } else {
-        let rank = if empties.len() == 1 {
-            0
-        } else {
-            let after = crate::title::custom_after(s)?;
-            empties.len().checked_sub(1 + after)?
-        };
-        let &(w, r) = empties.get(rank)?;
-        (w, r, None)
+        let after = crate::title::custom_after(s)?;
+        empties.len().checked_sub(1 + after)?
     };
+    let &(image, mut rect) = empties.get(rank)?;
     // Children retain their layout origin while the carousel scrolls its list.
     rect.x += scroll.x - clip.x;
     rect.y += scroll.y - clip.y;
-    let selected =
-        forced_selected.unwrap_or_else(|| (rect.x + rect.w * 0.5 - (clip.x + clip.w * 0.5)).abs() < 2.);
+    let selected = (rect.x + rect.w * 0.5 - (clip.x + clip.w * 0.5)).abs() < 2.;
     Some(Tile {
         rect: rect.normalized(root)?,
         clip: clip.normalized(root)?,
@@ -465,5 +434,102 @@ mod tests {
         make(2206, TEXT, NAMES[0]);
         REGISTRY.with(|r| *r.borrow_mut() = None);
         assert_eq!(fields(&s, context, slots, count), None);
+    }
+
+    #[test]
+    fn multiple_custom_stations_track_scrolling_and_selection_without_jumping() {
+        let s = registry_services();
+        let context = 0x910000000;
+        let slots = context + 0x10000;
+        let count = 2230;
+        put(slots, &vec![0; count * 8]);
+        let make = |index: usize, class: usize, name: u32| {
+            let w = context + 0x20000 + index * 0x400;
+            put(w, &[0; 0x220]);
+            word(slots + index * 8, w);
+            word(w, s.host.base + class);
+            number(w + 0x80, SCREEN);
+            number(w + 0x130, index as u32);
+            number(w + 0x134, name);
+            w
+        };
+        make(0, 0x619f590, 0xd07eca29);
+        for (i, n) in NAMES.iter().enumerate() {
+            make(2100 + i, TEXT, *n);
+        }
+        let list = make(2200, LIST, 0x01d5b133);
+        let viewport = make(2201, 0x6311690, 0x36f95c45);
+        word(list + 0x70, viewport);
+        word(viewport + 0x70, context + 0x18);
+        for w in [list, viewport, context + 0x18] {
+            put(w + 0x155, &[1]);
+        }
+
+        // Three custom stations appended after the 22 stock stations:
+        // slot 22 (order 2000), slot 23 = ours (order 3000), slot 24 (order 4000).
+        let manager = context + 0x400000;
+        word(s.host.base + 0xab5cdf8, manager);
+        number(manager + 0x840, 144);
+        number(manager + 0x964, 25);
+        for (i, order) in [(22usize, 2000u32), (23, 3000), (24, 4000)] {
+            let st = context + 0x410000 + i * 0x1000;
+            let data = context + 0x420000 + i * 0x100;
+            word(manager + 0x40 + i * 8, st);
+            word(st + 0x360, data);
+            number(data + 12, order);
+        }
+        crate::title::STATION_ORDER.store(3000, std::sync::atomic::Ordering::Release);
+
+        // Layout origins spaced by 248px (stride at 3840x2160).
+        number(list + 0x1c4, 27); // 25 unlocked + 2 wraparound cells
+        rect(context + 0x18, 0., 0., 3840., 2160.);
+        rect(viewport, 1308., 64., 1224., 232.);
+        // At scroll.x = 1060, middle tile (x = 2060) sits centered at 1920.
+        let xs = [1812f32, 2060., 2308.];
+        for (i, x) in xs.iter().enumerate() {
+            let cell = make(2210 + i * 3, 0x6310470, 1);
+            let content = make(2211 + i * 3, 0x6310470, 0x9b7884f6);
+            let image = make(2212 + i * 3, IMAGE, 0xfdfa48e7);
+            word(image + 0x70, content);
+            word(content + 0x70, cell);
+            word(cell + 0x70, list);
+            for w in [image, content, cell] {
+                put(w + 0x155, &[1]);
+            }
+            rect(content, *x, 72., 216., 216.);
+        }
+
+        REGISTRY.with(|r| *r.borrow_mut() = None);
+        assert!(fields(&s, context, slots, count).is_some());
+
+        // Centered on our tile (middle of the 3).
+        rect(list, 1060., 64., 6680., 232.);
+        REGISTRY.with(|r| {
+            let r = r.borrow();
+            let t = tile(&s, r.as_ref().unwrap()).unwrap();
+            assert!(t.selected);
+            assert!((t.rect.x * 3840. - 1812.).abs() < 0.01);
+        });
+
+        // Scrolled half a tile away (0.5 * 248 = 124px): logo must stay on our tile, unselected.
+        rect(list, 936., 64., 6680., 232.);
+        REGISTRY.with(|r| {
+            let r = r.borrow();
+            let t = tile(&s, r.as_ref().unwrap()).unwrap();
+            assert!(!t.selected);
+            assert!((t.rect.x * 3840. - 1688.).abs() < 0.01);
+        });
+
+        // Scrolled directly onto the next custom station (1 full stride left): must stay on our tile, unselected.
+        rect(list, 812., 64., 6680., 232.);
+        REGISTRY.with(|r| {
+            let r = r.borrow();
+            let t = tile(&s, r.as_ref().unwrap()).unwrap();
+            assert!(!t.selected);
+            assert!((t.rect.x * 3840. - 1564.).abs() < 0.01);
+        });
+
+        // Cleanup global state for subsequent tests.
+        crate::title::STATION_ORDER.store(0, std::sync::atomic::Ordering::Release);
     }
 }

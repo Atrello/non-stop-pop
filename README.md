@@ -21,7 +21,7 @@ mkdir -p ~/.local/share/PengVIn/mods/non-stop-pop && cp -r mod.toml icon.png lib
 
 ## Usage
 
-Switch it on in **PengVIn Launcher → Mods**. Non-Stop-Pop then appears with the other stations on the radio wheel. **L** or **B (Circle)** on the wheel skips to the next clip. Keep Spotify Radio off, since both use the same wheel slot.
+Switch it on in **PengVIn Launcher → Mods**. Non-Stop-Pop then appears with the other stations on the radio wheel. **L** or **B (Circle)** on the wheel skips to the next clip. Non-Stop-Pop appends dynamically to the live radio table, but mods that expect a fixed station count (including upstream Spotify Radio, PengFM, VISE radio stations, and Custom Radio) still conflict until they also handle dynamic station counts.
 
 ## Licence and credits
 

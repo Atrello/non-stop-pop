@@ -8,8 +8,6 @@ use pengvin_mod::Install;
 use std::sync::atomic::{AtomicU64, Ordering};
 pub static HOOK_GATE: AtomicU64 = AtomicU64::new(0);
 pub static STATION_ORDER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-pub static STATION_PTR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-pub static CURRENT_SLOT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
 pub const WKTT_KEY: u32 = 0x8aa15692;
 pub const STATION_KEY: u32 = 0x4e535046; // private label and station identity
 pub const STATION_NAME: &str = "Non-Stop-Pop FM";
@@ -50,26 +48,6 @@ pub(crate) fn unlocked_count(s: &Services) -> Option<u32> {
     ((STOCK_COUNT as u32 + 1..=MAX_STATIONS as u32).contains(&total)
         && (MIN_UNLOCKED as u32 + 1..=total).contains(&count))
     .then_some(count)
-}
-pub(crate) fn slot_positions(s: &Services) -> Option<(usize, usize, usize)> {
-    let station = STATION_PTR.load(Ordering::Acquire);
-    let current = CURRENT_SLOT.load(Ordering::Acquire);
-    if station == 0 || current == u32::MAX {
-        return None;
-    }
-    let manager = s.ptr(s.host.base + MANAGER)?;
-    let unlocked = s.u32(manager + 0x964)? as usize;
-    if unlocked == 0 || unlocked > MAX_STATIONS || current as usize >= unlocked {
-        return None;
-    }
-    let mut our_slot = None;
-    for i in 0..unlocked {
-        if s.ptr(manager + 0x40 + i * 8) == Some(station) {
-            our_slot = Some(i);
-            break;
-        }
-    }
-    Some((our_slot?, current as usize, unlocked))
 }
 /// Returns how many stations in the live unlocked table have a higher `order` than ours.
 /// Since every appended custom station gets `max_order + 1000`, `after` counts strictly
@@ -542,7 +520,6 @@ impl Title {
         self.station = station;
         self.original = original;
         self.manager = manager;
-        STATION_PTR.store(station, Ordering::Release);
         STATION_ORDER.store(my_order, Ordering::Release);
         HOOK_GATE.store(1, Ordering::Release);
         s.host
@@ -551,6 +528,7 @@ impl Title {
     }
     pub fn restore(&self, s: &Services) {
         HOOK_GATE.store(0, Ordering::Release);
+        STATION_ORDER.store(0, Ordering::Release);
         if self.station == 0 {
             return;
         }
@@ -622,7 +600,6 @@ impl Title {
         }
         let seated = self.n(s, 5, &ped)?[0] & 255 != 0;
         let index = self.n(s, 1, &[])?[0] as u32;
-        CURRENT_SLOT.store(index, Ordering::Release);
         let selected = index < MAX_STATIONS as u32
             && self.n(s, 2, &[index as u64])?[0] as u32 == STATION_KEY;
         let retuning = self.n(s, 3, &[])?[0] & 255 != 0;

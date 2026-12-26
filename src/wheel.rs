@@ -170,7 +170,7 @@ fn tile(s: &Services, r: &Registry) -> Option<Tile> {
     let clip = Rect::read(s, viewport)?;
     let scroll = Rect::read(s, list)?;
     let root = Rect::read(s, r.context + 0x18)?;
-    let mut empties: Vec<(usize, Rect)> = Vec::new();
+    let mut empties: Vec<(usize, usize, Rect)> = Vec::new();
     for index in &r.images {
         let w = widget(s, r, *index, IMAGE, 0xfdfa48e7)?;
         if s.u64(w + 0x178)? != 0 {
@@ -181,20 +181,47 @@ fn tile(s: &Services, r: &Registry) -> Option<Tile> {
         if s.ptr(cell + 0x70) != Some(list) {
             continue;
         }
+        if empties.iter().any(|&(_, c, _)| c == content) {
+            return None;
+        }
         let rect = Rect::read(s, content)?;
-        empties.push((w, rect));
+        empties.push((w, content, rect));
     }
     if empties.is_empty() {
         return None;
     }
-    empties.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
-    let rank = if empties.len() == 1 {
+    empties.sort_by(|a, b| a.2.x.total_cmp(&b.2.x));
+    // Group adjacent empty tiles into contiguous carousel clusters so unloaded
+    // off-screen stock cells (far left/right in the list) never shift our rank.
+    let stride = 248.0 * (root.w / 3840.0);
+    let max_gap = stride * 1.5;
+    let overlaps_clip = |er: &Rect| {
+        let sx = er.x + scroll.x - clip.x;
+        sx + er.w > clip.x && sx < clip.x + clip.w
+    };
+    let mut best_cluster: Option<&[(usize, usize, Rect)]> = None;
+    let mut start = 0;
+    for i in 1..=empties.len() {
+        let split = i == empties.len() || (empties[i].2.x - empties[i - 1].2.x) > max_gap;
+        if split {
+            let cluster = &empties[start..i];
+            if cluster.iter().any(|&(_, _, er)| overlaps_clip(&er)) {
+                if best_cluster.is_some() {
+                    return None;
+                }
+                best_cluster = Some(cluster);
+            }
+            start = i;
+        }
+    }
+    let cluster = best_cluster?;
+    let rank = if cluster.len() == 1 && empties.len() == 1 {
         0
     } else {
         let after = crate::title::custom_after(s)?;
-        empties.len().checked_sub(1 + after)?
+        cluster.len().checked_sub(1 + after)?
     };
-    let &(image, mut rect) = empties.get(rank)?;
+    let &(image, _, mut rect) = cluster.get(rank)?;
     // Children retain their layout origin while the carousel scrolls its list.
     rect.x += scroll.x - clip.x;
     rect.y += scroll.y - clip.y;
@@ -527,6 +554,37 @@ mod tests {
             let t = tile(&s, r.as_ref().unwrap()).unwrap();
             assert!(!t.selected);
             assert!((t.rect.x * 3840. - 1564.).abs() < 0.01);
+        });
+
+        // Off-screen unloaded stock cells (far left sx=1068 or far right sx=7268)
+        // must not shift rank within the visible custom cluster.
+        let far_cell = make(2220, 0x6310470, 1);
+        let far_content = make(2221, 0x6310470, 0x9b7884f6);
+        let far_image = make(2222, IMAGE, 0xfdfa48e7);
+        word(far_image + 0x70, far_content);
+        word(far_content + 0x70, far_cell);
+        word(far_cell + 0x70, list);
+        for w in [far_image, far_content, far_cell] {
+            put(w + 0x155, &[1]);
+        }
+        rect(list, 1060., 64., 6680., 232.);
+        // Far right unloaded cell (x=7516 -> sx=7268).
+        rect(far_content, 7516., 72., 216., 216.);
+        REGISTRY.with(|r| *r.borrow_mut() = None);
+        assert!(fields(&s, context, slots, count).is_some());
+        REGISTRY.with(|r| {
+            let r = r.borrow();
+            let t = tile(&s, r.as_ref().unwrap()).unwrap();
+            assert!(t.selected);
+            assert!((t.rect.x * 3840. - 1812.).abs() < 0.01);
+        });
+        // Far left unloaded cell (x=1316 -> sx=1068).
+        rect(far_content, 1316., 72., 216., 216.);
+        REGISTRY.with(|r| {
+            let r = r.borrow();
+            let t = tile(&s, r.as_ref().unwrap()).unwrap();
+            assert!(t.selected);
+            assert!((t.rect.x * 3840. - 1812.).abs() < 0.01);
         });
 
         // Cleanup global state for subsequent tests.
